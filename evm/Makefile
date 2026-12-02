@@ -34,8 +34,10 @@ push0-test:
 
 # Verify the contract size is under the Spurious Dragon limit (24576 bytes)
 # Without the prod profile (using --via-ir), the contracts are too large ='(
+# NttQueueRescue only fits with optimizer_runs = 1, so it is checked with its own profile.
 size-test:
-	FOUNDRY_PROFILE=prod forge build --sizes --skip test
+	FOUNDRY_PROFILE=prod forge build --sizes --skip test --skip NttQueueRescue
+	FOUNDRY_PROFILE=rescue forge build --sizes src/NttManager/NttQueueRescue.sol
 
 
 #######################
