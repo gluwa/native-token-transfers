@@ -23,6 +23,12 @@ libraries = [
     "src/libraries/TransceiverStructs.sol:TransceiverStructs:0x3b8D00B19a3A07dA327059b98F0F631CE6041b5f",
 ]
 
+[profile.duration-ethereum]
+via_ir = true
+libraries = [
+    "src/libraries/TransceiverStructs.sol:TransceiverStructs:0x8F0Dea1fb3ffcE6930268861FCc11efd60AEA581",
+]
+
 [profile.special-relayer]
 solc_version = "0.8.26"
 via_ir = true
