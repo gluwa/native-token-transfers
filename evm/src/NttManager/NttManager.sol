@@ -43,6 +43,19 @@ contract NttManager is INttManager, RateLimiter, ManagerBase {
 
     string public constant NTT_MANAGER_VERSION = "1.3.1";
 
+    /// @dev While paused, inbound transfers still go through from a chain whose inbound limit is
+    ///      above this amount, in the token's smallest unit.
+    uint256 internal constant PAUSED_INBOUND_MIN_LIMIT = 8;
+
+    /// @dev Reverts while paused, unless `sourceChainId`'s inbound limit is above
+    ///      PAUSED_INBOUND_MIN_LIMIT.
+    modifier whenInboundOpen(
+        uint16 sourceChainId
+    ) {
+        _checkInboundOpen(sourceChainId);
+        _;
+    }
+
     // =============== Setup =================================================================
 
     constructor(
@@ -189,7 +202,7 @@ contract NttManager is INttManager, RateLimiter, ManagerBase {
         uint16 sourceChainId,
         bytes32 sourceNttManagerAddress,
         TransceiverStructs.NttManagerMessage memory payload
-    ) external onlyTransceiver whenNotPaused {
+    ) external onlyTransceiver whenInboundOpen(sourceChainId) {
         _verifyPeer(sourceChainId, sourceNttManagerAddress);
 
         // Compute manager message digest and record transceiver attestation.
@@ -205,7 +218,7 @@ contract NttManager is INttManager, RateLimiter, ManagerBase {
         uint16 sourceChainId,
         bytes32 sourceNttManagerAddress,
         TransceiverStructs.NttManagerMessage memory message
-    ) public whenNotPaused {
+    ) public whenInboundOpen(sourceChainId) {
         (bytes32 digest, bool alreadyExecuted) =
             _isMessageExecuted(sourceChainId, sourceNttManagerAddress, message);
 
@@ -305,41 +318,38 @@ contract NttManager is INttManager, RateLimiter, ManagerBase {
     function completeInboundQueuedTransfer(
         bytes32 digest
     ) external virtual nonReentrant whenNotPaused {
-        // find the message in the queue
-        InboundQueuedTransfer memory queuedTransfer = RateLimiter.getInboundQueuedTransfer(digest);
-        if (queuedTransfer.txTimestamp == 0) {
-            revert InboundQueuedTransferNotFound(digest);
-        }
+        InboundQueuedTransfer memory queuedTransfer = _dequeueInboundTransfer(digest);
 
         // check that > RATE_LIMIT_DURATION has elapsed
         if (block.timestamp - queuedTransfer.txTimestamp < rateLimitDuration) {
             revert InboundQueuedTransferStillQueued(digest, queuedTransfer.txTimestamp);
         }
 
-        // remove transfer from the queue
-        delete _getInboundQueueStorage()[digest];
-
         // run it through the mint/unlock logic
         _mintOrUnlockToRecipient(digest, queuedTransfer.recipient, queuedTransfer.amount, false);
+    }
+
+    /// @inheritdoc INttManager
+    function cancelInboundQueuedTransfer(
+        bytes32 digest
+    ) external virtual onlyOwner {
+        // The message stays executed, so it can't be redeemed again.
+        InboundQueuedTransfer memory queuedTransfer = _dequeueInboundTransfer(digest);
+        emit InboundTransferCancelled(
+            digest, queuedTransfer.recipient, queuedTransfer.amount.untrim(tokenDecimals())
+        );
     }
 
     /// @inheritdoc INttManager
     function completeOutboundQueuedTransfer(
         uint64 messageSequence
     ) external payable virtual nonReentrant whenNotPaused returns (uint64) {
-        // find the message in the queue
-        OutboundQueuedTransfer memory queuedTransfer = _getOutboundQueueStorage()[messageSequence];
-        if (queuedTransfer.txTimestamp == 0) {
-            revert OutboundQueuedTransferNotFound(messageSequence);
-        }
+        OutboundQueuedTransfer memory queuedTransfer = _dequeueOutboundTransfer(messageSequence);
 
         // check that > RATE_LIMIT_DURATION has elapsed
         if (block.timestamp - queuedTransfer.txTimestamp < rateLimitDuration) {
             revert OutboundQueuedTransferStillQueued(messageSequence, queuedTransfer.txTimestamp);
         }
-
-        // remove transfer from the queue
-        delete _getOutboundQueueStorage()[messageSequence];
 
         // run it through the transfer logic and skip the rate limit
         return _transfer(
@@ -357,19 +367,12 @@ contract NttManager is INttManager, RateLimiter, ManagerBase {
     function cancelOutboundQueuedTransfer(
         uint64 messageSequence
     ) external virtual nonReentrant whenNotPaused {
-        // find the message in the queue
-        OutboundQueuedTransfer memory queuedTransfer = _getOutboundQueueStorage()[messageSequence];
-        if (queuedTransfer.txTimestamp == 0) {
-            revert OutboundQueuedTransferNotFound(messageSequence);
-        }
+        OutboundQueuedTransfer memory queuedTransfer = _dequeueOutboundTransfer(messageSequence);
 
         // check msg.sender initiated the transfer
         if (queuedTransfer.sender != msg.sender) {
             revert CancellerNotSender(msg.sender, queuedTransfer.sender);
         }
-
-        // remove transfer from the queue
-        delete _getOutboundQueueStorage()[messageSequence];
 
         // return the queued funds to the sender
         _mintOrUnlockToRecipient(
@@ -378,6 +381,40 @@ contract NttManager is INttManager, RateLimiter, ManagerBase {
     }
 
     // ==================== Internal Business Logic =========================================
+
+    function _checkInboundOpen(
+        uint16 sourceChainId
+    ) internal view {
+        if (
+            isPaused()
+                && _getInboundLimitParamsStorage()[sourceChainId].limit.untrim(tokenDecimals())
+                    <= PAUSED_INBOUND_MIN_LIMIT
+        ) {
+            revert RequireContractIsNotPaused();
+        }
+    }
+
+    /// @dev Removes `messageSequence` from the outbound queue and returns the entry it removed.
+    function _dequeueOutboundTransfer(
+        uint64 messageSequence
+    ) internal returns (OutboundQueuedTransfer memory queuedTransfer) {
+        queuedTransfer = _getOutboundQueueStorage()[messageSequence];
+        if (queuedTransfer.txTimestamp == 0) {
+            revert OutboundQueuedTransferNotFound(messageSequence);
+        }
+        delete _getOutboundQueueStorage()[messageSequence];
+    }
+
+    /// @dev Removes `digest` from the inbound queue and returns the entry it removed.
+    function _dequeueInboundTransfer(
+        bytes32 digest
+    ) internal returns (InboundQueuedTransfer memory queuedTransfer) {
+        queuedTransfer = RateLimiter.getInboundQueuedTransfer(digest);
+        if (queuedTransfer.txTimestamp == 0) {
+            revert InboundQueuedTransferNotFound(digest);
+        }
+        delete _getInboundQueueStorage()[digest];
+    }
 
     function _transferEntryPoint(
         uint256 amount,

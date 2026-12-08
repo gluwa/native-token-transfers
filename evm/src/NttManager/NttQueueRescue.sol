@@ -69,15 +69,10 @@ contract NttQueueRescue is NttManagerWethUnwrap {
             revert InvalidRecipient();
         }
 
-        OutboundQueuedTransfer storage queuedTransfer = _getOutboundQueueStorage()[messageSequence];
-        if (queuedTransfer.txTimestamp == 0) {
-            revert OutboundQueuedTransferNotFound(messageSequence);
-        }
+        OutboundQueuedTransfer memory queuedTransfer = _dequeueOutboundTransfer(messageSequence);
 
         uint256 amount = queuedTransfer.amount.untrim(tokenDecimals());
         emit QueuedTransferRescued(messageSequence, queuedTransfer.sender, recipient, amount);
-
-        delete _getOutboundQueueStorage()[messageSequence];
 
         IERC20(token).safeTransfer(recipient, amount);
     }
