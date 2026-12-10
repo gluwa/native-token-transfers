@@ -13,6 +13,16 @@ fs_permissions = [{ access = "read", path = "./test/payloads"}]
 via_ir = true
 fs_permissions = [{access = "read", path = "./cfg/"}]
 
+# NttQueueRescue (SMC-1951). Same compiler, EVM and via-IR as `prod`, but optimizer_runs = 1:
+# with 200 runs it is 207 bytes over the 24,576-byte limit. Linked to the TransceiverStructs
+# library that the live Creditcoin managers use.
+[profile.rescue]
+via_ir = true
+optimizer_runs = 1
+libraries = [
+    "src/libraries/TransceiverStructs.sol:TransceiverStructs:0x3b8D00B19a3A07dA327059b98F0F631CE6041b5f",
+]
+
 [profile.special-relayer]
 solc_version = "0.8.26"
 via_ir = true

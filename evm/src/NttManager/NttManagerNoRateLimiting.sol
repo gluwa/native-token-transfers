@@ -87,6 +87,13 @@ contract NttManagerNoRateLimiting is NttManager {
         revert NotImplemented();
     }
 
+    /// @notice Not used, always reverts with NotImplemented.
+    function cancelInboundQueuedTransfer(
+        bytes32 // digest
+    ) external view override onlyOwner {
+        revert NotImplemented();
+    }
+
     // ==================== Overridden NttManager Implementations =================================
 
     function _enqueueOrConsumeOutboundRateLimit(

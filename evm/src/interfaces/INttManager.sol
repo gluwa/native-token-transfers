@@ -69,6 +69,15 @@ interface INttManager is IManagerBase {
     /// @param amount The amount of the transfer being cancelled
     event OutboundTransferCancelled(uint256 sequence, address recipient, uint256 amount);
 
+    /// @notice Emitted when the owner cancels a queued inbound transfer. Its tokens are never
+    ///         minted or unlocked, and the message stays executed, so it can't be redeemed again.
+    /// @dev Topic0
+    ///      0x6c17c27e94bca2ebbd1c26464d902375b4750f76a88f2d26e332fba49572af9c.
+    /// @param digest The digest of the cancelled message.
+    /// @param recipient The recipient the transfer was queued for.
+    /// @param amount The amount of the cancelled transfer, in the token's decimals.
+    event InboundTransferCancelled(bytes32 indexed digest, address recipient, uint256 amount);
+
     /// @notice The transfer has some dust.
     /// @dev Selector 0x71f0634a
     /// @dev This is a security measure to prevent users from losing funds.
@@ -197,6 +206,12 @@ interface INttManager is IManagerBase {
     /// @notice Complete an inbound queued transfer.
     /// @param digest The digest of the message to complete.
     function completeInboundQueuedTransfer(
+        bytes32 digest
+    ) external;
+
+    /// @notice Cancels a queued inbound transfer. Only the owner can call it, paused or not.
+    /// @param digest The digest of the queued message.
+    function cancelInboundQueuedTransfer(
         bytes32 digest
     ) external;
 
