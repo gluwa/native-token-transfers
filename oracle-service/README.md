@@ -109,7 +109,7 @@ The integration tests deploy the **real** `USCRelayingQuoter` + `TWAPReader` byt
 
 ## Deployment (Docker / Azure)
 
-Multi-stage Dockerfile; runtime is `node:20-alpine` as a non-root user. Build from the repo root (the workspace's tsconfigs extend the root tsconfigs):
+Multi-stage Dockerfile; runtime is `node:24.24.0-alpine3.25` as a non-root user. Build from the repo root (the workspace's tsconfigs extend the root tsconfigs):
 
 ```bash
 docker build -t ntt-oracle-service:latest -f oracle-service/Dockerfile .
