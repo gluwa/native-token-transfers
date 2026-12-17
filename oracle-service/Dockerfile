@@ -6,7 +6,7 @@
 #   docker build -f oracle-service/Dockerfile -t ntt-oracle-service:latest .
 
 # Build stage — compile TS to dual CJS+ESM, drop dev deps.
-FROM node:24.24.0-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS builder
+FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS builder
 WORKDIR /app
 
 # The workspace's tsconfigs extend the repo-root tsconfigs at `../tsconfig.*.json`.
@@ -24,7 +24,7 @@ RUN npm prune --omit=dev
 
 
 # Runtime stage — minimal image, non-root user, heartbeat healthcheck.
-FROM node:24.24.0-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS runtime
+FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
 WORKDIR /app
 
 # npm, corepack and yarn are not needed at runtime and bundle their own vulnerable deps.

@@ -1,0 +1,9 @@
+# CI builds this image with the repo root as context (docker build -f relayer-bot/Dockerfile .),
+# so BuildKit reads this file, not a .dockerignore in relayer-bot/. Paths are relative to the repo root.
+# Keep secrets and local build state out of the context.
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/*.log
+.git
